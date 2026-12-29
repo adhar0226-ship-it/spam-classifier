@@ -1,0 +1,96 @@
+{
+  "dataset": {
+    "file": "email_spam.csv",
+    "total_messages": 193850,
+    "ham_count": 102159,
+    "spam_count": 91691,
+    "train_size": 155080,
+    "test_size": 38770,
+    "tfidf_features": 3000
+  },
+  "best_model": "Logistic Regression",
+  "models": {
+    "Multinomial Naive Bayes": {
+      "accuracy": 0.9246,
+      "precision": 0.9326,
+      "recall": 0.9059,
+      "f1_score": 0.9191,
+      "confusion_matrix": [
+        [
+          19232,
+          1200
+        ],
+        [
+          1725,
+          16613
+        ]
+      ]
+    },
+    "Logistic Regression": {
+      "accuracy": 0.9676,
+      "precision": 0.9601,
+      "recall": 0.972,
+      "f1_score": 0.966,
+      "confusion_matrix": [
+        [
+          19691,
+          741
+        ],
+        [
+          514,
+          17824
+        ]
+      ]
+    }
+  },
+  "top_spam_words": [
+    {
+      "word": "enron com",
+      "weight": 8.313
+    },
+    {
+      "word": "php",
+      "weight": 7.366
+    },
+    {
+      "word": "escapenumber email",
+      "weight": 6.559
+    },
+    {
+      "word": "remove",
+      "weight": 6.512
+    },
+    {
+      "word": "hk",
+      "weight": 5.948
+    },
+    {
+      "word": "escapenumber mail",
+      "weight": 5.894
+    },
+    {
+      "word": "ap",
+      "weight": 5.795
+    },
+    {
+      "word": "med",
+      "weight": 5.73
+    },
+    {
+      "word": "site",
+      "weight": 5.479
+    },
+    {
+      "word": "reply",
+      "weight": 5.449
+    },
+    {
+      "word": "escapenumbero",
+      "weight": 5.438
+    },
+    {
+      "word": "popular",
+      "weight": 5.385
+    }
+  ]
+}

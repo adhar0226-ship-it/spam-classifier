@@ -2,10 +2,9 @@
 
 An end-to-end Natural Language Processing (NLP) web application that automatically classifies emails, SMS, or support-ticket messages as **Spam** or **Not Spam (Ham)**.
 
-It supports **three ways to run**:
-1. **GitHub Pages (Static Public Hosting)** — `index.html` loads the exported trained model weights (`models/model_export.json`) directly in the browser (no Render/Railway backend needed).
-2. **HTML Frontend + Flask API** (`python api.py` serving `index.html`) — runs predictions through the Python backend API.
-3. **Streamlit App** (`streamlit run app.py`) — interactive dashboard with single-message prediction, batch CSV classification, and performance charts.
+It supports **two ways to run**:
+1. **Direct Browser / GitHub Pages (No Server Needed)** — open `index.html` directly in your browser (or host it statically on GitHub Pages); it loads `models/model_bundle.js` and runs predictions in JavaScript with no backend server.
+2. **Streamlit App** (`streamlit run app.py`) — interactive dashboard with single-message prediction, batch CSV classification, and performance charts.
 
 ---
 
@@ -13,12 +12,11 @@ It supports **three ways to run**:
 
 ```text
 spam classifier/
-├── email_spam.csv                  # Labeled dataset (20,000 messages)
+├── email_spam.csv                  # Labeled dataset (193,850 valid messages)
 ├── preprocess.py                   # NLTK text cleaning, tokenisation, stop-word removal & lemmatisation
 ├── train.py                        # Model training, evaluation & chart generation
 ├── app.py                          # Interactive Streamlit web application
-├── api.py                          # Flask backend API serving index.html & ML model predictions
-├── index.html                      # Frontend web UI connected to api.py
+├── index.html                      # Serverless frontend web UI (works via file:// or static hosting)
 ├── requirements.txt                # Python dependencies
 ├── .gitignore                      # Files excluded from Git
 ├── models/
@@ -26,7 +24,8 @@ spam classifier/
 │   ├── all_models.joblib           # Both trained models for comparison
 │   ├── tfidf_vectorizer.joblib     # Fitted TF-IDF vectorizer (3,000 features)
 │   ├── metrics.json                # Saved evaluation metrics & top spam words
-│   └── model_export.json           # Exported TF-IDF & classifier weights for GitHub Pages
+│   ├── model_export.json           # Exported TF-IDF & classifier weights (JSON)
+│   └── model_bundle.js             # Bundled metrics + model weights for serverless file:// & static hosting
 └── assets/
     ├── confusion_matrix.png        # Confusion matrix heatmap
     ├── model_comparison.png        # Logistic Regression vs Naive Bayes comparison
@@ -38,10 +37,10 @@ spam classifier/
 ## 📊 Dataset Used
 
 - **File:** `email_spam.csv` (columns: `label`, `text`)
-- **Total Messages:** **20,000**
-  - **Not Spam (Ham):** 10,628 (53.14%)
-  - **Spam:** 9,372 (46.86%)
-- **Train / Test Split:** 80% Training (16,000 messages) / 20% Testing (4,000 messages), stratified to preserve class balance.
+- **Total Messages:** **193,850**
+  - **Not Spam (Ham):** 102,159 (52.70%)
+  - **Spam:** 91,691 (47.30%)
+- **Train / Test Split:** 80% Training (155,080 messages) / 20% Testing (38,770 messages), stratified to preserve class balance.
 
 ---
 
@@ -59,18 +58,18 @@ Every message goes through a 6-step NLTK cleaning pipeline before reaching the m
 
 ## 🤖 Model Choice & Evaluation Results
 
-Two classical NLP classifiers were trained and compared on the 4,000-message test set:
+Two classical NLP classifiers were trained and compared on the 38,770-message test set:
 
 | Model | Accuracy | Precision | Recall | F1-Score |
 | :--- | :---: | :---: | :---: | :---: |
-| **Logistic Regression** *(Selected)* | **95.80%** | **94.99%** | **96.10%** | **95.54%** |
-| Multinomial Naive Bayes | 92.65% | 92.61% | 91.62% | 92.11% |
+| **Logistic Regression** *(Selected)* | **96.76%** | **96.01%** | **97.20%** | **96.60%** |
+| Multinomial Naive Bayes | 92.46% | 93.26% | 90.59% | 91.91% |
 
-### Confusion Matrix (Logistic Regression on 4,000 Test Messages)
-- **True Not Spam (Correctly allowed):** 2,031
-- **False Alarm (Ham flagged as Spam):** 95
-- **Missed Spam (Spam slipped through):** 73
-- **Caught Spam (Correctly blocked):** 1,801
+### Confusion Matrix (Logistic Regression on 38,770 Test Messages)
+- **True Not Spam (Correctly allowed):** 19,691
+- **False Alarm (Ham flagged as Spam):** 741
+- **Missed Spam (Spam slipped through):** 514
+- **Caught Spam (Correctly blocked):** 17,824
 
 ![Confusion Matrix](assets/confusion_matrix.png)
 
@@ -86,12 +85,9 @@ Two classical NLP classifiers were trained and compared on the 4,000-message tes
    ```bash
    python train.py
    ```
-3. **Option A — Run the Streamlit App:**
+3. **Option A — Open the Serverless Web UI directly:**
+   Double-click `index.html` (or open it in any browser) — no server required.
+4. **Option B — Run the Streamlit App:**
    ```bash
    streamlit run app.py
    ```
-4. **Option B — Run the HTML Frontend + Model API:**
-   ```bash
-   python api.py
-   ```
-   Then open `http://localhost:5000` in your browser.
