@@ -1,0 +1,96 @@
+{
+  "dataset": {
+    "file": "email_spam.csv",
+    "total_messages": 20000,
+    "ham_count": 10628,
+    "spam_count": 9372,
+    "train_size": 16000,
+    "test_size": 4000,
+    "tfidf_features": 3000
+  },
+  "best_model": "Logistic Regression",
+  "models": {
+    "Multinomial Naive Bayes": {
+      "accuracy": 0.9265,
+      "precision": 0.9261,
+      "recall": 0.9162,
+      "f1_score": 0.9211,
+      "confusion_matrix": [
+        [
+          1989,
+          137
+        ],
+        [
+          157,
+          1717
+        ]
+      ]
+    },
+    "Logistic Regression": {
+      "accuracy": 0.958,
+      "precision": 0.9499,
+      "recall": 0.961,
+      "f1_score": 0.9554,
+      "confusion_matrix": [
+        [
+          2031,
+          95
+        ],
+        [
+          73,
+          1801
+        ]
+      ]
+    }
+  },
+  "top_spam_words": [
+    {
+      "word": "http",
+      "weight": 3.993
+    },
+    {
+      "word": "escapenumber email",
+      "weight": 3.964
+    },
+    {
+      "word": "money",
+      "weight": 3.775
+    },
+    {
+      "word": "offer",
+      "weight": 3.452
+    },
+    {
+      "word": "site",
+      "weight": 3.422
+    },
+    {
+      "word": "price escapenumber",
+      "weight": 3.368
+    },
+    {
+      "word": "quality",
+      "weight": 3.349
+    },
+    {
+      "word": "save",
+      "weight": 3.271
+    },
+    {
+      "word": "remove",
+      "weight": 3.18
+    },
+    {
+      "word": "loan",
+      "weight": 3.055
+    },
+    {
+      "word": "hk",
+      "weight": 3.032
+    },
+    {
+      "word": "account",
+      "weight": 2.991
+    }
+  ]
+}
