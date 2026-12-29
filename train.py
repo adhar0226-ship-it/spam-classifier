@@ -20,7 +20,7 @@ from sklearn.metrics import (
 from sklearn.model_selection import train_test_split
 from sklearn.naive_bayes import MultinomialNB
 
-from preprocess import preprocess_text
+from preprocess import ensure_nltk_data, preprocess_text
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_PATH = BASE_DIR / "email_spam.csv"
@@ -164,6 +164,45 @@ def plot_top_spam_words(lr_model: LogisticRegression, vectorizer: TfidfVectorize
     return [{"word": w, "weight": round(float(s), 3)} for w, s in zip(reversed(top_words), reversed(top_scores))]
 
 
+def export_models_for_web(vectorizer: TfidfVectorizer, models: dict, out_path: Path) -> None:
+    """Export trained TF-IDF and classifier weights to JSON for static web hosting."""
+    from nltk.corpus import stopwords
+
+    ensure_nltk_data()
+    vocab_items = sorted(vectorizer.vocabulary_.items(), key=lambda kv: kv[1])
+    vocab = [term for term, _ in vocab_items]
+    idf = [round(float(x), 6) for x in vectorizer.idf_]
+
+    lr = models["Logistic Regression"]
+    nb = models["Multinomial Naive Bayes"]
+
+    payload = {
+        "stopwords": sorted(stopwords.words("english")),
+        "tfidf": {
+            "ngram_range": list(vectorizer.ngram_range),
+            "vocab": vocab,
+            "idf": idf,
+        },
+        "models": {
+            "Logistic Regression": {
+                "type": "logistic_regression",
+                "coef": [round(float(x), 6) for x in lr.coef_[0]],
+                "intercept": round(float(lr.intercept_[0]), 6),
+            },
+            "Multinomial Naive Bayes": {
+                "type": "multinomial_nb",
+                "class_log_prior": [round(float(x), 6) for x in nb.class_log_prior_],
+                "feature_log_prob": [
+                    [round(float(x), 6) for x in nb.feature_log_prob_[0]],
+                    [round(float(x), 6) for x in nb.feature_log_prob_[1]],
+                ],
+            },
+        },
+    }
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f)
+
+
 def main() -> None:
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
@@ -219,6 +258,7 @@ def main() -> None:
     joblib.dump(best_model, MODELS_DIR / "spam_model.joblib")
     joblib.dump(models, MODELS_DIR / "all_models.joblib")
     joblib.dump(vectorizer, MODELS_DIR / "tfidf_vectorizer.joblib")
+    export_models_for_web(vectorizer, models, MODELS_DIR / "model_export.json")
 
     # Generate plots
     best_cm = np.array(results[best_model_name]["confusion_matrix"])

@@ -2,9 +2,10 @@
 
 An end-to-end Natural Language Processing (NLP) web application that automatically classifies emails, SMS, or support-ticket messages as **Spam** or **Not Spam (Ham)**.
 
-It supports **two ways to run**:
-1. **Streamlit App** (`streamlit run app.py`) — interactive dashboard with single-message prediction, batch CSV classification, and performance charts.
-2. **HTML Frontend + Flask API** (`python api.py` serving `index.html`) — public-ready web UI where `index.html` sends messages to the Python backend model API (no prediction logic in the browser).
+It supports **three ways to run**:
+1. **GitHub Pages (Static Public Hosting)** — `index.html` loads the exported trained model weights (`models/model_export.json`) directly in the browser (no Render/Railway backend needed).
+2. **HTML Frontend + Flask API** (`python api.py` serving `index.html`) — runs predictions through the Python backend API.
+3. **Streamlit App** (`streamlit run app.py`) — interactive dashboard with single-message prediction, batch CSV classification, and performance charts.
 
 ---
 
@@ -24,7 +25,8 @@ spam classifier/
 │   ├── spam_model.joblib           # Best trained classifier (Logistic Regression)
 │   ├── all_models.joblib           # Both trained models for comparison
 │   ├── tfidf_vectorizer.joblib     # Fitted TF-IDF vectorizer (3,000 features)
-│   └── metrics.json                # Saved evaluation metrics & top spam words
+│   ├── metrics.json                # Saved evaluation metrics & top spam words
+│   └── model_export.json           # Exported TF-IDF & classifier weights for GitHub Pages
 └── assets/
     ├── confusion_matrix.png        # Confusion matrix heatmap
     ├── model_comparison.png        # Logistic Regression vs Naive Bayes comparison

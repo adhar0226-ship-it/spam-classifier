@@ -299,8 +299,8 @@
     <header>
       <div>
         <h1>🛡️ Spam Message Classifier</h1>
-        <p class="subtitle">
-          Powered by the trained Python ML model (NLTK + TF-IDF + Scikit-Learn) via backend API
+        <p class="subtitle" id="modeSubtitle">
+          Powered by the trained ML model (NLTK + TF-IDF + Scikit-Learn)
         </p>
       </div>
       <div class="model-picker">
@@ -375,13 +375,14 @@
   </div>
 
   <script>
-    // Leave empty ("") when served by api.py.
-    // If you host index.html separately (e.g. GitHub Pages), set this to your deployed backend URL, e.g. "https://your-app.onrender.com"
-    const API_BASE = "";
-
     let metricsData = null;
+    let staticModelData = null;
+    let vocabMap = null;
+    let stopwordSet = null;
+    let useBackendApi = false;
 
     const apiError = document.getElementById("apiError");
+    const modeSubtitle = document.getElementById("modeSubtitle");
     const modelSelect = document.getElementById("modelSelect");
     const messageInput = document.getElementById("messageInput");
     const predictBtn = document.getElementById("predictBtn");
@@ -405,38 +406,191 @@
       document.getElementById("mF1").textContent = (m.f1_score * 100).toFixed(2) + "%";
     }
 
-    async function loadMetrics() {
+    function populateDashboard(data) {
+      metricsData = data;
+      const models = data.available_models || Object.keys(data.models || {});
+      modelSelect.innerHTML = "";
+      models.forEach((name) => {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = name;
+        if (name === data.best_model) opt.selected = true;
+        modelSelect.appendChild(opt);
+      });
+
+      updateModelMetrics(modelSelect.value);
+
+      const ds = data.dataset || {};
+      document.getElementById("dTotal").textContent = (ds.total_messages ?? "—").toLocaleString();
+      document.getElementById("dHam").textContent = (ds.ham_count ?? "—").toLocaleString();
+      document.getElementById("dSpam").textContent = (ds.spam_count ?? "—").toLocaleString();
+      document.getElementById("dFeatures").textContent = (ds.tfidf_features ?? "—").toLocaleString();
+
+      document.getElementById("imgConfusion").src = "assets/confusion_matrix.png";
+      document.getElementById("imgComparison").src = "assets/model_comparison.png";
+      document.getElementById("imgTopWords").src = "assets/top_spam_words.png";
+    }
+
+    function preprocessInBrowser(text) {
+      let cleaned = text.toLowerCase();
+      cleaned = cleaned.replace(/<[^>]+>/g, " ");
+      cleaned = cleaned.replace(/https?:\/\/\S+|www\.\S+/g, " ");
+      cleaned = cleaned.replace(/\S+@\S+/g, " ");
+      cleaned = cleaned.replace(/[^a-z\s]/g, " ");
+      cleaned = cleaned.replace(/\s+/g, " ").trim();
+
+      const tokens = cleaned ? cleaned.split(/\s+/) : [];
+      const withoutStopwords = tokens.filter(
+        (tok) => !stopwordSet.has(tok) && tok.length > 1
+      );
+      return {
+        cleaned,
+        tokens,
+        without_stopwords: withoutStopwords,
+        lemmatized: withoutStopwords,
+      };
+    }
+
+    function predictWithExportedModel(text, modelName) {
+      const steps = preprocessInBrowser(text);
+      const terms = steps.lemmatized;
+
+      // Build unigrams + bigrams TF counts for terms in vocabulary
+      const tf = new Map();
+      for (let i = 0; i < terms.length; i++) {
+        const uni = terms[i];
+        if (vocabMap.has(uni)) {
+          const idx = vocabMap.get(uni);
+          tf.set(idx, (tf.get(idx) || 0) + 1);
+        }
+        if (i + 1 < terms.length) {
+          const bi = uni + " " + terms[i + 1];
+          if (vocabMap.has(bi)) {
+            const idx = vocabMap.get(bi);
+            tf.set(idx, (tf.get(idx) || 0) + 1);
+          }
+        }
+      }
+
+      // Compute TF-IDF and L2 norm
+      const idf = staticModelData.tfidf.idf;
+      const vec = new Map();
+      let sqSum = 0;
+      for (const [idx, count] of tf.entries()) {
+        const val = count * idf[idx];
+        vec.set(idx, val);
+        sqSum += val * val;
+      }
+      const norm = Math.sqrt(sqSum) || 1;
+      for (const [idx, val] of vec.entries()) {
+        vec.set(idx, val / norm);
+      }
+
+      const m = staticModelData.models[modelName];
+      let hamProb = 0.5;
+      let spamProb = 0.5;
+
+      if (m.type === "logistic_regression") {
+        let z = m.intercept;
+        for (const [idx, val] of vec.entries()) {
+          z += val * m.coef[idx];
+        }
+        spamProb = 1 / (1 + Math.exp(-z));
+        hamProb = 1 - spamProb;
+      } else {
+        let logP0 = m.class_log_prior[0];
+        let logP1 = m.class_log_prior[1];
+        for (const [idx, val] of vec.entries()) {
+          logP0 += val * m.feature_log_prob[0][idx];
+          logP1 += val * m.feature_log_prob[1][idx];
+        }
+        const maxLog = Math.max(logP0, logP1);
+        const e0 = Math.exp(logP0 - maxLog);
+        const e1 = Math.exp(logP1 - maxLog);
+        hamProb = e0 / (e0 + e1);
+        spamProb = e1 / (e0 + e1);
+      }
+
+      const isSpam = spamProb >= hamProb;
+      return {
+        prediction: isSpam ? "Spam" : "Not Spam",
+        is_spam: isSpam,
+        model_used: modelName,
+        ham_probability: hamProb,
+        spam_probability: spamProb,
+        confidence: isSpam ? spamProb : hamProb,
+        preprocessing: steps,
+      };
+    }
+
+    async function initApp() {
+      // 1. Try Python backend API first (when running `python api.py`)
       try {
-        const res = await fetch(`${API_BASE}/api/metrics`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        metricsData = await res.json();
+        const healthRes = await fetch("api/health");
+        if (healthRes.ok) {
+          const metRes = await fetch("api/metrics");
+          if (metRes.ok) {
+            useBackendApi = true;
+            modeSubtitle.textContent =
+              "Connected to Python Backend API (api.py) • NLTK + TF-IDF + Scikit-Learn";
+            populateDashboard(await metRes.json());
+            return;
+          }
+        }
+      } catch (_) {
+        // Backend not running; fall back to static GitHub Pages mode
+      }
 
-        const models = metricsData.available_models || Object.keys(metricsData.models || {});
-        modelSelect.innerHTML = "";
-        models.forEach((name) => {
-          const opt = document.createElement("option");
-          opt.value = name;
-          opt.textContent = name;
-          if (name === metricsData.best_model) opt.selected = true;
-          modelSelect.appendChild(opt);
-        });
+      // 2. Static GitHub Pages mode: load exported trained weights & metrics directly
+      try {
+        const [metRes, expRes] = await Promise.all([
+          fetch("models/metrics.json"),
+          fetch("models/model_export.json"),
+        ]);
+        if (!metRes.ok || !expRes.ok) {
+          throw new Error("Could not load models/metrics.json or models/model_export.json");
+        }
+        const metJson = await metRes.json();
+        staticModelData = await expRes.json();
+        stopwordSet = new Set(staticModelData.stopwords || []);
+        vocabMap = new Map();
+        staticModelData.tfidf.vocab.forEach((term, idx) => vocabMap.set(term, idx));
 
-        updateModelMetrics(modelSelect.value);
-
-        const ds = metricsData.dataset || {};
-        document.getElementById("dTotal").textContent = (ds.total_messages ?? "—").toLocaleString();
-        document.getElementById("dHam").textContent = (ds.ham_count ?? "—").toLocaleString();
-        document.getElementById("dSpam").textContent = (ds.spam_count ?? "—").toLocaleString();
-        document.getElementById("dFeatures").textContent = (ds.tfidf_features ?? "—").toLocaleString();
-
-        document.getElementById("imgConfusion").src = `${API_BASE}/assets/confusion_matrix.png`;
-        document.getElementById("imgComparison").src = `${API_BASE}/assets/model_comparison.png`;
-        document.getElementById("imgTopWords").src = `${API_BASE}/assets/top_spam_words.png`;
+        useBackendApi = false;
+        modeSubtitle.textContent =
+          "Running Trained Model Weights (models/model_export.json) • Static / GitHub Pages Ready";
+        populateDashboard(metJson);
       } catch (err) {
         showError(
-          "Could not connect to the backend model API. Start it with `python api.py` (or verify API_BASE if hosted separately)."
+          "Failed to load model files. If opening as a local file:// URL, run `python api.py` or `python -m http.server` instead."
         );
       }
+    }
+
+    function renderPrediction(data) {
+      const isSpam = data.is_spam;
+      resultBox.className = "result-box " + (isSpam ? "spam" : "ham");
+      resultBox.style.display = "block";
+
+      document.getElementById("resultTitle").textContent = isSpam
+        ? "🚨 SPAM DETECTED"
+        : "✅ NOT SPAM (Ham)";
+      document.getElementById("resultSubtitle").textContent =
+        `Confidence: ${(data.confidence * 100).toFixed(1)}% ${data.prediction}`;
+
+      const bar = document.getElementById("probBar");
+      bar.style.width = `${(data.confidence * 100).toFixed(1)}%`;
+      bar.style.background = isSpam ? "var(--spam)" : "var(--ham)";
+
+      document.getElementById("hamProb").textContent = (data.ham_probability * 100).toFixed(1) + "%";
+      document.getElementById("spamProb").textContent = (data.spam_probability * 100).toFixed(1) + "%";
+      document.getElementById("modelUsed").textContent = data.model_used;
+
+      const prep = data.preprocessing || {};
+      document.getElementById("prepCleaned").textContent = prep.cleaned || "(empty)";
+      document.getElementById("prepTokens").textContent = JSON.stringify(prep.tokens || []);
+      document.getElementById("prepStopwords").textContent = JSON.stringify(prep.without_stopwords || []);
+      document.getElementById("prepLemmatized").textContent = JSON.stringify(prep.lemmatized || []);
     }
 
     modelSelect.addEventListener("change", () => {
@@ -465,42 +619,24 @@
       predictBtn.textContent = "Classifying...";
 
       try {
-        const res = await fetch(`${API_BASE}/api/predict`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message: text,
-            model: modelSelect.value,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || `HTTP ${res.status}`);
+        if (useBackendApi) {
+          const res = await fetch("api/predict", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: text,
+              model: modelSelect.value,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          renderPrediction(data);
+        } else if (staticModelData) {
+          const data = predictWithExportedModel(text, modelSelect.value);
+          renderPrediction(data);
+        } else {
+          throw new Error("Model is not loaded yet.");
         }
-
-        const isSpam = data.is_spam;
-        resultBox.className = "result-box " + (isSpam ? "spam" : "ham");
-        resultBox.style.display = "block";
-
-        document.getElementById("resultTitle").textContent = isSpam
-          ? "🚨 SPAM DETECTED"
-          : "✅ NOT SPAM (Ham)";
-        document.getElementById("resultSubtitle").textContent =
-          `Confidence: ${(data.confidence * 100).toFixed(1)}% ${data.prediction}`;
-
-        const bar = document.getElementById("probBar");
-        bar.style.width = `${(data.confidence * 100).toFixed(1)}%`;
-        bar.style.background = isSpam ? "var(--spam)" : "var(--ham)";
-
-        document.getElementById("hamProb").textContent = (data.ham_probability * 100).toFixed(1) + "%";
-        document.getElementById("spamProb").textContent = (data.spam_probability * 100).toFixed(1) + "%";
-        document.getElementById("modelUsed").textContent = data.model_used;
-
-        const prep = data.preprocessing || {};
-        document.getElementById("prepCleaned").textContent = prep.cleaned || "(empty)";
-        document.getElementById("prepTokens").textContent = JSON.stringify(prep.tokens || []);
-        document.getElementById("prepStopwords").textContent = JSON.stringify(prep.without_stopwords || []);
-        document.getElementById("prepLemmatized").textContent = JSON.stringify(prep.lemmatized || []);
       } catch (err) {
         showError("Prediction failed: " + err.message);
       } finally {
@@ -509,7 +645,7 @@
       }
     });
 
-    loadMetrics();
+    initApp();
   </script>
 </body>
 </html>
